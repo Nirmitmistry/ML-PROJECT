@@ -1,6 +1,6 @@
 # Rhythm-Aware Selective State-Space Models for Hours-Long EEG
 
-> **Matching SSM kernel spectra to brain rhythms for sleep staging and seizure detection**
+> **Placing SSM kernel poles on brain-rhythm frequencies for sleep staging and seizure detection**
 
 ![Python 3.10](https://img.shields.io/badge/Python-3.10-blue?logo=python)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.x-orange?logo=pytorch)
@@ -8,8 +8,7 @@
 ![Status: Research](https://img.shields.io/badge/Status-Research-yellow)
 
 **Institution:** NIT Jamshedpur · CS1503 · Problem 13 (EEG, long recordings)  
-**Target venues:** NeurIPS · ICLR · IEEE JBHI · IEEE TNSRE · ML4H · CHIL  
-**Target paper length:** 8–9 pages
+**Target venues:** NeurIPS · ICLR · IEEE JBHI · IEEE TNSRE · ML4H · CHIL
 
 ---
 
@@ -34,16 +33,14 @@
 17. [Usage](#17-usage)
 18. [Results](#18-results)
 19. [Risks & Mitigations](#19-risks--mitigations)
-20. [Suggested Timeline](#20-suggested-timeline)
+20. [Timeline](#20-timeline)
 21. [References](#21-references)
 
 ---
 
 ## 1. Overview
 
-Sleep staging and seizure monitoring both require reasoning over **minutes to hours** of EEG. A single night of polysomnography at 100 Hz produces roughly **2.9 million samples per channel**. Quadratic self-attention handles this poorly. **Selective state-space models (SSMs)** such as Mamba scale **linearly** in sequence length, making them a natural fit.
-
-This project asks a sharper question than *"does Mamba work on EEG?"*:
+Sleep staging and seizure monitoring both require reasoning over **minutes to hours** of EEG. A single night of polysomnography at 100 Hz produces roughly **2.9 million samples per channel**. Quadratic self-attention handles this poorly. **Selective state-space models (SSMs)** such as Mamba scale **linearly** in sequence length, making them a natural fit — but this project asks a sharper question than *"does Mamba work on EEG?"*:
 
 > An SSM's linear kernel is a **sum of damped oscillations**. EEG rhythms (delta, theta, alpha, sleep spindles) are also damped oscillations. Can we **place the SSM's poles directly on EEG frequency bands** and gain accuracy, data efficiency, and interpretability?
 
@@ -53,7 +50,7 @@ The work has three parts:
 |------|-------------|
 | **Analysis** | Treat each SSM kernel as a filter bank, derive its frequency response, and measure where S4D/Mamba defaults actually place their poles relative to physiological bands |
 | **Method** | Initialise the state matrix `A` so its poles cover **0.5–45 Hz** with bandwidths matching EEG bands, while keeping Mamba's input-dependent selectivity |
-| **Evaluation** | Test on full-night sleep recordings (Sleep-EDF, SHHS) and multi-hour seizure recordings (CHB-MIT), with emphasis on long-context accuracy and data efficiency |
+| **Evaluation** | Test on full-night sleep recordings (Sleep-EDF, SHHS) and multi-hour seizure recordings (CHB-MIT), emphasising long-context accuracy and data efficiency |
 
 > **Core contribution:** the kernel-spectrum analysis and physiological initialisation. "Mamba applied to EEG" alone is not.
 
@@ -88,7 +85,7 @@ x(t) ──────────►  Δ_t = softplus(Linear(x_t)) ──► m
                                 (sleep stage / seizure vs. background)
 ```
 
-The key insight is that physiological EEG rhythms and SSM kernels are both sums of damped oscillators — aligning their poles should give the model a head start on the task.
+Physiological EEG rhythms and SSM kernels are both sums of damped oscillators — aligning their poles gives the model a head start on the task.
 
 ---
 
@@ -140,16 +137,13 @@ Taking the Fourier transform:
 K̂(ω) = Σ_k c_k / (iω + α_k – iω_k)
 ```
 
-Each term is a **resonant filter** with:
-- **Centre frequency:** `f_k = ω_k / 2π` Hz
-- **Half-power bandwidth:** `α_k / π` Hz
-- **Quality factor:** `Q_k = ω_k / (2 α_k)`
+Each term is a **resonant filter** with centre frequency `f_k = ω_k / 2π` Hz, half-power bandwidth `α_k / π` Hz, and quality factor `Q_k = ω_k / (2 α_k)`.
 
 **How default initialisations place poles:**
 
 | Init | Definition (index n, size N) | Behaviour |
 |------|------------------------------|-----------|
-| **S4D-Real** (Mamba default) | `A_n = –(n+1)`, purely real | No oscillation; each mode is a low-pass filter. Oscillatory structure must come from Δ, conv1d, and gating |
+| **S4D-Real** (Mamba default) | `A_n = –(n+1)`, purely real | No oscillation; each mode is a low-pass filter |
 | **S4D-Lin** | `A_n = –½ + iπn` | Centres linearly spaced in frequency, all with the same decay `½` |
 | **S4D-Inv** | `A_n = –½ + i(N/π)(N/(2n+1) – 1)` | Harmonic-like spacing, denser at low frequency |
 
@@ -159,11 +153,9 @@ Each term is a **resonant filter** with:
 f_k [Hz] = (ω_k / 2π) · Δ · f_s
 ```
 
-For S4D-Lin: `f_n = (n/2) · Δ · f_s`. Example at `f_s = 100 Hz`:
-- Δ = 0.01 → `f_n = 0.5n Hz`; 64 state dims (32 complex modes) cover only 0–15.5 Hz
-- Δ = 0.1 → only modes `n ≤ 10` are below Nyquist; the rest **alias**
+For S4D-Lin at `f_s = 100 Hz` with Δ = 0.01: `f_n = 0.5n Hz`; 64 state dims (32 complex modes) cover only 0–15.5 Hz. With Δ = 0.1, only modes `n ≤ 10` are below Nyquist — the rest **alias**.
 
-The analysis script will report, for each init, `f_s ∈ {100, 125, 256} Hz`, and the Mamba Δ range `[0.001, 0.1]`:
+The analysis script reports, for each init and `f_s ∈ {100, 125, 256} Hz`:
 - Fraction of modes inside each EEG band
 - Fraction above Nyquist (aliased)
 - Fraction below 0.5 Hz (DC/drift)
@@ -179,8 +171,8 @@ Zero-order hold maps continuous poles to discrete poles:
 Ā_k = exp(Δ(–α_k + i ω_k)),    |Ā_k| = exp(–α_k Δ),    arg Ā_k = ω_k Δ
 ```
 
-- **Aliasing condition:** `ω_k Δ < π` (i.e. `f_k < f_s / 2`). Modes violating this fold back into the band.
-- **Effective memory length:** amplitude decays by `1/e` after `1/α_k` seconds.
+- **Aliasing condition:** `ω_k Δ < π` (i.e. `f_k < f_s / 2`)
+- **Effective memory length:** amplitude decays by `1/e` after `1/α_k` seconds
 
 **Design tension:** A resonance with half-power bandwidth Δf has memory of roughly `1/(π Δf)`. A band-matched alpha mode (5 Hz wide) forgets in tens of milliseconds — far shorter than the minutes of context we need. Long memory therefore requires **narrow-Q modes**, **multi-timescale modes**, or **selective Δ_t**. Quantifying this bandwidth–memory trade-off is part of the analysis.
 
@@ -199,7 +191,7 @@ Mamba makes the step size input-dependent:
 | **Small** | `Ā_t ≈ I` — state barely decays, input barely written | Long memory, stable stage (N2, N3, REM) |
 | **Large** | `Ā_t → 0` — state forgets, current input dominates | Short memory, transition or seizure onset |
 
-Effective memory becomes input-dependent: `1 / (α_k Δ_t)`. With the rhythm-aware init, Δ_t also **scales centre frequencies** (`f_k Δ_t f_s`), so selectivity is a controlled time-warp of the filter bank. H3 tests whether the trained Δ_t actually behaves this way.
+Effective memory becomes input-dependent: `1 / (α_k Δ_t)`. With the rhythm-aware init, Δ_t also **scales centre frequencies** (`f_k Δ_t f_s`), so selectivity acts as a controlled time-warp of the filter bank.
 
 ---
 
@@ -219,7 +211,7 @@ Effective memory becomes input-dependent: `1 / (α_k Δ_t)`. With the rhythm-awa
 
 ### 6.2 Mode Allocation
 
-Choose `K = N/2` complex modes (conjugate pairs give real outputs). Example allocation for N = 64, K = 32:
+Choose `K = N/2` complex modes (conjugate pairs give real outputs). Example for N = 64, K = 32:
 
 | Slow osc. | Delta | Theta | Alpha | Sigma | Beta | Gamma |
 |:---------:|:-----:|:-----:|:-----:|:-----:|:----:|:-----:|
@@ -229,7 +221,7 @@ Within a band, place centres **log-spaced** (or uniformly for narrow bands). The
 
 ### 6.3 Decay Matching
 
-Set `α_k` from the band's width so the resonance covers it:
+Set `α_k` from the band's width:
 
 ```
 α_k = π · BW_band · κ
@@ -238,7 +230,7 @@ Set `α_k` from the band's width so the resonance covers it:
 - `κ = 1` matches the half-power width to the band
 - `κ < 1` gives sharper, longer-memory modes
 
-Work in **physical units** (Hz, seconds) and set the base step `Δ_0 = 1/f_s`, so poles sit where intended before selectivity scales them.
+Work in **physical units** (Hz, seconds) and set the base step `Δ_0 = 1/f_s` so poles sit where intended before selectivity scales them.
 
 ### 6.4 Variants to Compare
 
@@ -265,13 +257,13 @@ Raw EEG epoch stream  (C channels, f_s Hz)
          │
   Patch / conv stem  (local feature extractor, stride s)
          │
-  ┌────────────────────────────────┐
-  │  N_layers × Selective SSM Block │  ← Mamba block with Band-Init A
-  │    · in-projection + conv1d    │
-  │    · selective scan (Δ_t,B_t,C_t)│
-  │    · gating + out-projection   │
-  │    · residual + LayerNorm      │
-  └────────────────────────────────┘
+  ┌────────────────────────────────────┐
+  │  N_layers × Selective SSM Block    │  ← Mamba block with Band-Init A
+  │    · in-projection + conv1d        │
+  │    · selective scan (Δ_t, B_t, C_t)│
+  │    · gating + out-projection       │
+  │    · residual + LayerNorm          │
+  └────────────────────────────────────┘
          │
   Task Head
     · Sleep:   per-epoch 5-class (W, N1, N2, N3, REM) over 30 s epochs
@@ -303,7 +295,7 @@ Raw EEG epoch stream  (C channels, f_s Hz)
 
 > ⚠️ **Action item:** Submit the **SHHS (NSRR) data-use request first** — approval takes 1–2 weeks and blocks the main experiments.
 
-Sleep scoring follows **AASM** conventions (W, N1, N2, N3, REM). Sleep-EDF uses R&K annotations; merge S3+S4 into N3 and handle movement/unscored epochs consistently, documenting this in the paper.
+Sleep scoring follows **AASM** conventions (W, N1, N2, N3, REM). Sleep-EDF uses R&K annotations; merge S3+S4 into N3 and handle movement/unscored epochs consistently.
 
 ---
 
@@ -316,7 +308,7 @@ Sleep scoring follows **AASM** conventions (W, N1, N2, N3, REM). Sleep-EDF uses 
 | **3. Filtering** | Band-limit to ~0.3–45 Hz; notch at 50/60 Hz as needed |
 | **4. Segmentation** | Sleep: 30 s epochs aligned to hypnogram. Seizure: fixed windows with overlap, labelled from annotations |
 | **5. Normalisation** | Per-recording (or per-epoch) z-scoring; no leakage across splits |
-| **6. Storage** | Cache as float16 arrays |
+| **6. Storage** | Cache as float16 HDF5 arrays |
 | **7. Splits** | **Subject-wise only** — never epoch-wise — to avoid leakage |
 
 ---
@@ -345,12 +337,12 @@ Use ≥ 3 seeds and report mean ± std; use paired tests across folds or subject
 - AttnSleep (Eldele et al., 2021)
 - U-Sleep (Perslev et al., 2021)
 - Transformer sequence models (epoch-level and long-context variants)
-- S4D with default initialisation
-- Mamba with default initialisation
+- S4D with default initialisation (Lin, Inv)
+- Mamba with default initialisation (S4D-Real)
 - EEGM2 (Mamba-2-based self-supervised EEG model, 2025)
 
 **Seizure detection**
-- CHB-MIT standard pipelines (e.g. Shoeb, 2009)
+- CHB-MIT standard pipelines (Shoeb, 2009)
 - S4D and Mamba with default initialisation
 
 ---
@@ -389,7 +381,7 @@ Use ≥ 3 seeds and report mean ± std; use paired tests across folds or subject
 | Sampling rate | Sensitivity of the pole-to-Hz mapping |
 | Single vs. dual channel | Channel-dependence of the gain |
 
-**Planned figures for the paper**
+**Planned figures**
 
 1. Kernel impulse response and frequency response — default vs. band init
 2. Pole maps in physical frequency with band shading and Nyquist line
@@ -402,15 +394,15 @@ Use ≥ 3 seeds and report mean ± std; use paired tests across folds or subject
 
 ## 14. Compute Plan
 
-**Reference machine:** RTX 3060 (12 GB VRAM), 128 GB RAM — **comfortable, ~1–2 GPU-days total**
+**Reference machine:** RTX 3060 (12 GB VRAM), 128 GB RAM — roughly **1–2 GPU-days total**
 
-| Item | Estimate |
-|------|---------|
+| Workload | Estimate |
+|----------|---------|
 | Sleep-EDF 20-fold CV | 2–4 h per run |
 | SHHS subset run | 4–8 h per run |
 | CHB-MIT LOSO | 4–6 h per run |
 | GPU memory | 2–6 GB |
-| System RAM | Sleep-EDF < 2 GB · 1000 SHHS nights ≈ 16 GB · CHB-MIT ≈ 40 GB (all fit) |
+| System RAM | Sleep-EDF < 2 GB · 1000 SHHS nights ≈ 16 GB · CHB-MIT ≈ 40 GB |
 | Disk | 100–200 GB |
 
 ---
@@ -420,57 +412,75 @@ Use ≥ 3 seeds and report mean ± std; use paired tests across folds or subject
 ```
 .
 ├── README.md
-├── requirements.txt
-├── configs/                     # YAML configs per dataset / variant / ablation
-│   ├── sleep_edf.yaml
-│   ├── shhs_subset.yaml
-│   ├── chbmit.yaml
-│   └── init/                    # default_real, s4d_lin, s4d_inv, band_init, ...
+├── requirements.txt          # CPU + common dependencies
+├── requirements-cuda.txt     # mamba-ssm and causal-conv1d (Linux/WSL2 + CUDA only)
+├── setup_env.sh              # one-shot conda environment setup (Linux/WSL2)
+├── configs/
+│   └── init/
+│       └── band_init_default.yaml
 ├── data/
-│   ├── raw/                     # downloaded datasets (not tracked)
-│   └── processed/               # cached float16 arrays and split files
+│   ├── raw/                  # downloaded datasets (not tracked)
+│   │   └── chbmit/
+│   └── processed/            # cached float16 arrays and split files
+│       ├── chbmit/
+│       └── sleep_edf_cassette/
+├── scripts/
+│   ├── download.py           # unified download entry point
+│   ├── download_sleep_edf.py
+│   ├── download_chbmit.py
+│   └── download_demo.py
 ├── src/
-│   ├── data/                    # loaders, preprocessing, subject-wise splits
-│   ├── models/
-│   │   ├── ssm_block.py         # selective SSM block
-│   │   ├── init_bands.py        # rhythm-aware pole placement
-│   │   ├── backbones.py         # Mamba / S4D / baselines
-│   │   └── heads.py             # sleep and seizure output heads
-│   ├── analysis/
-│   │   ├── kernel_spectrum.py   # K(t), K̂(ω), band fractions, aliasing
-│   │   ├── pole_plots.py
-│   │   └── delta_gating.py      # Δ_t vs. hypnogram
-│   ├── train.py
-│   ├── evaluate.py
-│   └── metrics.py               # κ, macro-F1, event sensitivity, FA/h, latency
-├── scripts/                     # download, preprocess, run sweeps
-├── notebooks/                   # exploratory analysis
-├── results/                     # tables, logs, checkpoints (not tracked)
+│   ├── data/                 # loaders, preprocessing, subject-wise splits
+│   ├── models/               # SSM blocks, band init, backbones, heads
+│   └── analysis/             # kernel spectrum, pole plots, Δ_t gating
+├── notebooks/                # exploratory analysis
 ├── figures/
-└── paper/                       # LaTeX source (8–9 pages)
+└── results/                  # tables, logs, checkpoints (not tracked)
 ```
+
+> `src/` subdirectories (`data/`, `models/`, `analysis/`) are currently scaffolded and will be populated as experiments are implemented.
 
 ---
 
 ## 16. Setup & Installation
 
+### Linux / WSL2 (recommended — required for `mamba-ssm`)
+
 ```bash
-# 1. Create environment
+# One-shot setup (creates the eeg-ssm conda environment)
+bash setup_env.sh
+conda activate eeg-ssm
+```
+
+The script installs PyTorch with CUDA 12.1, then `mamba-ssm`, `causal-conv1d`, and all dependencies from `requirements.txt`. Edit the `--index-url` line if your CUDA version differs.
+
+### Manual step-by-step
+
+```bash
 conda create -n eeg-ssm python=3.10 -y
 conda activate eeg-ssm
 
-# 2. PyTorch — match your CUDA version
-pip install torch torchvision torchaudio
+# PyTorch — match your CUDA version
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 
-# 3. Mamba and core dependencies
-pip install mamba-ssm causal-conv1d
-pip install mne numpy scipy pandas scikit-learn matplotlib pyyaml tqdm wfdb
+# mamba-ssm (Linux/WSL2 + CUDA only)
+pip install -r requirements-cuda.txt
 
-# 4. Project dependencies
+# Everything else
 pip install -r requirements.txt
 ```
 
-> **Windows note:** `mamba-ssm` requires a CUDA toolchain compatible with your PyTorch build. Use WSL2 or a Linux environment on Windows.
+### Windows (CPU / development only)
+
+`mamba-ssm` does not support Windows native. For development and analysis work without the CUDA kernel:
+
+```bash
+conda create -n eeg-ssm python=3.10 -y
+conda activate eeg-ssm
+pip install -r requirements.txt  # installs CPU PyTorch and all other deps
+```
+
+Run experiments in WSL2 or on a Linux machine with a GPU.
 
 ---
 
@@ -483,17 +493,16 @@ python scripts/download.py --dataset chbmit
 
 # Preprocess
 python -m src.data.preprocess --config configs/sleep_edf.yaml
+python -m src.data.preprocess --config configs/chbmit.yaml
 
 # E1: pole-placement analysis
 python -m src.analysis.kernel_spectrum \
     --init s4d_lin s4d_inv s4d_real band_init \
     --fs 100 --delta-range 0.001 0.1 --bands default
 
-# E2: sleep benchmark — band-aware init
+# E2: sleep benchmark
 python -m src.train --config configs/sleep_edf.yaml --init band_init --seed 0
-
-# E2: default-init baseline
-python -m src.train --config configs/sleep_edf.yaml --init s4d_real --seed 0
+python -m src.train --config configs/sleep_edf.yaml --init s4d_real  --seed 0
 
 # E3: data-efficiency sweep (SHHS subset)
 python scripts/sweep_nights.py \
@@ -511,34 +520,34 @@ python -m src.analysis.delta_gating --ckpt results/sleep_edf/band_init/best.pt
 
 ## 18. Results
 
-*Results will be filled in after experiments complete.*
+*Experiments are in progress. Tables will be filled in as results become available.*
 
 **Sleep staging — Sleep-EDF, 20-fold CV**
 
 | Model | Init | Acc | Macro-F1 | κ | N1 F1 |
 |-------|------|-----|----------|---|-------|
-| DeepSleepNet | — | TBD | TBD | TBD | TBD |
-| AttnSleep | — | TBD | TBD | TBD | TBD |
-| U-Sleep | — | TBD | TBD | TBD | TBD |
-| S4D | default | TBD | TBD | TBD | TBD |
-| Mamba | default | TBD | TBD | TBD | TBD |
-| EEGM2 | — | TBD | TBD | TBD | TBD |
-| **Ours** | **band-init** | TBD | TBD | TBD | TBD |
+| DeepSleepNet | — | — | — | — | — |
+| AttnSleep | — | — | — | — | — |
+| U-Sleep | — | — | — | — | — |
+| S4D | default | — | — | — | — |
+| Mamba | default | — | — | — | — |
+| EEGM2 | — | — | — | — | — |
+| **Ours** | **band-init** | — | — | — | — |
 
 **Seizure detection — CHB-MIT, LOSO**
 
 | Model | Sensitivity | FA/hour | Latency (s) |
 |-------|------------|---------|-------------|
-| Mamba (default) | TBD | TBD | TBD |
-| **Ours** | TBD | TBD | TBD |
+| Mamba (default) | — | — | — |
+| **Ours** | — | — | — |
 
 **Data efficiency — SHHS subset**
 
 | Training nights | Default Mamba (κ) | Band-init (κ) |
 |----------------|:-----------------:|:-------------:|
-| 5% | TBD | TBD |
-| 25% | TBD | TBD |
-| 100% | TBD | TBD |
+| 5% | — | — |
+| 25% | — | — |
+| 100% | — | — |
 
 ---
 
@@ -557,7 +566,7 @@ python -m src.analysis.delta_gating --ckpt results/sleep_edf/band_init/best.pt
 
 ---
 
-## 20. Suggested Timeline
+## 20. Timeline
 
 | Week | Tasks |
 |------|-------|
@@ -583,10 +592,6 @@ python -m src.analysis.delta_gating --ckpt results/sleep_edf/band_init/best.pt
 9. B. Kemp et al. *Analysis of a sleep-dependent neuronal feedback loop: the slow-wave microcontinuity of the EEG.* IEEE TBME 47(9), 2000.
 10. A. Shoeb. *Application of machine learning to epileptic seizure onset detection and treatment.* PhD thesis, MIT, 2009.
 
-> **Note:** Confirm volume, page numbers, and download URLs before citing in the paper.
-
 ---
 
 *Course: CS1503, NIT Jamshedpur — Problem 13 (EEG, long recordings)*
-#   M L - P R O J E C T  
- 
