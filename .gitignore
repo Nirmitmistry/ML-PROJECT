@@ -29,7 +29,7 @@ build/
 *.edf.seizures
 
 # Jupyter
-.ipynb_checkpoints/
+
 
 *.swo
 
@@ -44,3 +44,22 @@ logs/
 # Environment variables
 .env
 .env.*
+# Raw EEG datasets
+*.edf
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Training outputs
+runs/
+outputs/
+checkpoints/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
