@@ -1,0 +1,20 @@
+# ─────────────────────────────────────────────────────────────────
+# requirements-cuda.txt
+# Install ONLY on Linux / WSL2 with a compatible CUDA toolchain.
+# Run AFTER requirements.txt and after installing PyTorch with CUDA.
+#
+# mamba-ssm requires:
+#   - Linux (or WSL2)
+#   - CUDA 11.8 or 12.x
+#   - PyTorch >= 2.0
+#   - GCC / nvcc available on PATH
+#
+# Install PyTorch with CUDA first:
+#   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+#
+# Then:
+#   pip install -r requirements-cuda.txt
+# ─────────────────────────────────────────────────────────────────
+
+mamba-ssm>=1.2.0
+causal-conv1d>=1.2.0
