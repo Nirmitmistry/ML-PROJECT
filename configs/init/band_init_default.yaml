@@ -1,0 +1,38 @@
+name: eeg_band_init_default
+n_modes: 32
+state_dim: 64
+fs: 100.0
+delta_0: 0.01
+f_min: 0.5
+f_max: 45.0
+spacing: log
+decay_mode: multi_q
+kappa: 0.75
+q_scales:
+- 0.3
+- 1.0
+alpha_min: 0.2
+alpha_max: 15.0
+weight_mode: peak_normalized
+bands:
+  Delta:
+  - 0.5
+  - 4.0
+  Theta:
+  - 4.0
+  - 8.0
+  Alpha:
+  - 8.0
+  - 13.0
+  Beta:
+  - 13.0
+  - 30.0
+  Gamma:
+  - 30.0
+  - 45.0
+band_counts:
+  Delta: 8
+  Theta: 6
+  Alpha: 5
+  Beta: 8
+  Gamma: 5

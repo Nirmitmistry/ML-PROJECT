@@ -588,3 +588,5 @@ python -m src.analysis.delta_gating --ckpt results/sleep_edf/band_init/best.pt
 ---
 
 *Course: CS1503, NIT Jamshedpur — Problem 13 (EEG, long recordings)*
+#   M L - P R O J E C T  
+ 
